@@ -1,0 +1,77 @@
+# OPTIONAL and PAID: runs the LLM evals on the Anthropic API.
+#
+# This project normally runs evals for free on a Claude subscription
+# (`python -m evals.run` locally, which uses Claude Code). This workflow exists
+# for teams with an API budget: it only runs when started by hand, and only if
+# the ANTHROPIC_API_KEY repository secret is set. A full run is 20 drafts + 20
+# judge calls; see evals/report.md for the estimated cost per draft.
+name: LLM evals (manual, paid)
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Comma-separated case ids (empty = all 20)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: supportdesk
+          POSTGRES_PASSWORD: supportdesk
+          POSTGRES_DB: supportdesk
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U supportdesk"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://supportdesk:supportdesk@localhost:5432/supportdesk
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AGENT_ENGINE: anthropic-api
+    steps:
+      - name: Require the API key secret
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::ANTHROPIC_API_KEY secret is not set. This workflow is paid and optional."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build and seed the MCP server
+        working-directory: mcp-server
+        run: npm ci && npm run build && npm run seed
+      - run: pip install -e .
+      - name: Run evals
+        env:
+          # Passed via env (not inlined into the script) to avoid shell injection.
+          CASES: ${{ inputs.cases }}
+        run: |
+          if [ -n "$CASES" ]; then
+            python -m evals.run --cases "$CASES"
+          else
+            python -m evals.run
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-report
+          path: |
+            evals/report.md
+            logs/runs.jsonl

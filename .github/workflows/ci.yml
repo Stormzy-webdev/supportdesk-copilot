@@ -1,0 +1,87 @@
+# Runs on every push and PR. Makes NO calls to Claude, so it needs no API key
+# and costs nothing (GitHub Actions minutes are free for this repo size).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-server:
+    name: MCP server (lint, types, tests on Postgres)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-server
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: supportdesk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test -d supportdesk_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # Tests run against this real Postgres instead of in-process PGlite.
+      TEST_DATABASE_URL: postgres://test:test@localhost:5432/supportdesk_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  python:
+    name: Agent + evals (lint, types, unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest -q
+
+  docker:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Postgres + MCP server
+        run: docker compose up -d --build --wait
+        env:
+          MCP_ROLE_TOKENS: support:ci-support-token,finance:ci-finance-token
+      - name: Seed
+        run: docker compose exec -T mcp-server npm run seed
+      - name: Health check
+        run: curl --fail --silent localhost:3000/healthz
+      - name: MCP call over HTTP (support token must not get billing fields)
+        run: |
+          body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_school_account","arguments":{"school_id":4,"caller_role":"support"}}}'
+          out=$(curl --fail --silent -X POST localhost:3000/mcp \
+            -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+            -H "Authorization: Bearer ci-support-token" -d "$body")
+          echo "$out"
+          echo "$out" | grep -q "Kestrel Bay College"
+          if echo "$out" | grep -q "overdue"; then echo "billing field leaked"; exit 1; fi
+      - name: Unauthenticated request is rejected
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/mcp)" = "401"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
