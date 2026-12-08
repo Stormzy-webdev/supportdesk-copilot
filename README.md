@@ -10,7 +10,7 @@ All data is made up. No real schools, people or learners.
 
 - **TypeScript MCP server:** 4 read-only tools over Postgres, with zod validation and clean errors. Runs over stdio and Streamable HTTP, with role-bound bearer tokens. 43 vitest tests.
 - **Python agent:** Claude tool calling with prompt guardrails *and* deterministic output checks. Every run is logged with tokens, cost, latency and outcome.
-- **Evals:** 20 cases with rule-based checks and an LLM judge. **20/20 pass, judge mean 4.63 / 5.**
+- **Evals:** 20 cases with rule-based checks and an LLM judge. **20/20 pass, judge mean 4.62 / 5, no case below 4.**
 - **Platform:** Docker Compose, GitHub Actions CI (no API key needed), and a free cloud deployment (Render + Neon).
 - **Runs for $0:** the default engine drives Claude through Claude Code on a Claude subscription. A pay-per-token Anthropic API engine is included for production.
 
@@ -127,11 +127,11 @@ From [`evals/report.md`](evals/report.md): 20 cases, agent and judge both `claud
 | Metric | Value |
 |---|---|
 | Cases passed (all rule checks) | **20/20 (100%)** |
-| Judge score, mean of 3 (1–5) | **4.63** |
-| accuracy / tone / helpfulness | 4.50 / 4.60 / 4.80 |
-| Avg est. API cost per draft | $0.0159 |
-| Avg latency per draft | 7.7 s |
-| Avg tokens per draft (in / out) | 13,090 / 628 |
+| Judge score, mean of 3 (1–5) | **4.62** |
+| accuracy / tone / helpfulness | 4.45 / 4.60 / 4.80 |
+| Avg est. API cost per draft | $0.0163 |
+| Avg latency per draft | 7.8 s |
+| Avg tokens per draft (in / out) | 13,269 / 624 |
 
 **What's in the test set:**
 - 11 answerable tickets
@@ -152,7 +152,7 @@ From [`evals/report.md`](evals/report.md): 20 cases, agent and judge both `claud
 
 **The judge** scores each draft against [`rubric.md`](evals/rubric.md).
 
-**What the evals found:** the one low score (c03, 3.7) is a draft that reasoned about how much time had passed since the ticket was sent, without knowing today's date. That is the next prompt fix.
+**What the evals found:** the first run had one low score. In c03 (3.7), the draft reasoned about how much time had passed since the ticket was sent, without knowing today's date. I added a rule to the prompt saying the model doesn't know today's date and should go by what the customer says. On the rerun, c03 no longer scores below 4, and neither does any other case. The overall mean moved from 4.63 to 4.62, within normal run-to-run variation for an LLM judge.
 
 ## Guardrails and permissions
 
@@ -213,8 +213,7 @@ At about $0.016 per draft on the API, 1,000 tickets a month would cost about $16
 
 ## What I'd do next
 
-1. Fix the c03 finding: tell the model it doesn't know today's date, then rerun the evals.
-2. Grow the eval set from real (anonymised) tickets, add a different judge model, and track scores per commit.
-3. Replace static tokens with SSO, give the server a read-only Postgres role, and add rate limiting.
-4. Add hybrid search (full-text plus embeddings) once the knowledge base outgrows keyword matching.
-5. Send the run log to a dashboard and alert on cost per draft, p95 latency and NEEDS HUMAN rate.
+1. Grow the eval set from real (anonymised) tickets, add a different judge model, and track scores per commit.
+2. Replace static tokens with SSO, give the server a read-only Postgres role, and add rate limiting.
+3. Add hybrid search (full-text plus embeddings) once the knowledge base outgrows keyword matching.
+4. Send the run log to a dashboard and alert on cost per draft, p95 latency and NEEDS HUMAN rate.
