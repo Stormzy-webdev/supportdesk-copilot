@@ -27,16 +27,18 @@ async function main() {
   process.on("SIGTERM", shutdown);
 
   if (config.transport === "stdio") {
-    const server = buildServer(db);
+    // The launcher (e.g. the agent) can pin the role with MCP_SESSION_ROLE, so
+    // the model can't claim a different caller_role. See getSchoolAccount.ts.
+    const server = buildServer(db, { sessionRole: config.sessionRole });
     await server.connect(new StdioServerTransport());
-    console.error("[supportdesk-mcp] running on stdio");
+    console.error(`[supportdesk-mcp] running on stdio (session role: ${config.sessionRole ?? "none"})`);
     return;
   }
 
-  if (!config.authToken) {
-    console.error("[supportdesk-mcp] WARNING: MCP_AUTH_TOKEN is not set; /mcp is unauthenticated.");
+  if (config.tokens.size === 0) {
+    console.error("[supportdesk-mcp] WARNING: no MCP_ROLE_TOKENS / MCP_AUTH_TOKEN set; /mcp is unauthenticated.");
   }
-  const app = createHttpApp(db, { authToken: config.authToken });
+  const app = createHttpApp(db, { tokens: config.tokens });
   app.listen(config.port, () => {
     console.error(`[supportdesk-mcp] HTTP listening on :${config.port} (POST /mcp, GET /healthz)`);
   });

@@ -4,7 +4,8 @@ import { toErrorResult } from "./errors.js";
 import { getSchoolAccount } from "./tools/getSchoolAccount.js";
 import { searchHelpArticles } from "./tools/searchHelpArticles.js";
 import { getTicket, listOpenTickets } from "./tools/tickets.js";
-import type { ToolDefinition } from "./tools/types.js";
+import type { Role } from "./permissions.js";
+import type { ToolContext, ToolDefinition } from "./tools/types.js";
 
 export const SERVER_NAME = "supportdesk-mcp";
 export const SERVER_VERSION = "0.1.0";
@@ -17,7 +18,7 @@ export const SERVER_VERSION = "0.1.0";
  *  - returns JSON text on success,
  *  - returns a clean error message on failure, never a stack trace.
  */
-function registerTool(server: McpServer, db: Db, tool: ToolDefinition) {
+function registerTool(server: McpServer, db: Db, tool: ToolDefinition, ctx: ToolContext) {
   server.registerTool(
     tool.name,
     {
@@ -29,7 +30,7 @@ function registerTool(server: McpServer, db: Db, tool: ToolDefinition) {
     async (args) => {
       try {
         // The SDK has already validated `args` against tool.inputSchema.
-        const data = await tool.run(db, args);
+        const data = await tool.run(db, args, ctx);
         return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
       } catch (err) {
         return toErrorResult(tool.name, err);
@@ -40,8 +41,13 @@ function registerTool(server: McpServer, db: Db, tool: ToolDefinition) {
 
 export const TOOLS = [searchHelpArticles, getSchoolAccount, listOpenTickets, getTicket] as const;
 
+export interface ServerOptions {
+  /** Trusted role for this connection (see ToolContext). */
+  sessionRole?: Role;
+}
+
 /** Build an MCP server with all SupportDesk tools, backed by `db`. */
-export function buildServer(db: Db): McpServer {
+export function buildServer(db: Db, options: ServerOptions = {}): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
@@ -51,7 +57,7 @@ export function buildServer(db: Db): McpServer {
     },
   );
   for (const tool of TOOLS) {
-    registerTool(server, db, tool);
+    registerTool(server, db, tool, { sessionRole: options.sessionRole });
   }
   return server;
 }

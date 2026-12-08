@@ -7,14 +7,14 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Db } from "../src/db.js";
 import { BILLING_FIELDS } from "../src/permissions.js";
-import { buildServer } from "../src/server.js";
+import { buildServer, type ServerOptions } from "../src/server.js";
 import { createTestDb, type TestDb } from "./testDb.js";
 
 type TextResult = { content: { type: string; text: string }[]; isError?: boolean };
 
-async function connect(db: Db): Promise<Client> {
+async function connect(db: Db, options: ServerOptions = {}): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await buildServer(db).connect(serverTransport);
+  await buildServer(db, options).connect(serverTransport);
   const client = new Client({ name: "test-client", version: "0.0.0" });
   await client.connect(clientTransport);
   return client;
@@ -84,6 +84,26 @@ describe("billing permissions over MCP", () => {
   it("a finance caller does receive billing fields", async () => {
     const { text } = await call(client, "get_school_account", { school_id: 14, caller_role: "finance" });
     expect(JSON.parse(text).school).toMatchObject({ billing_status: "overdue", annual_fee_usd: 8300 });
+  });
+});
+
+describe("session role (role set by the launcher, not the model)", () => {
+  it("refuses a caller_role that differs from the session role", async () => {
+    const supportClient = await connect(testDb.db, { sessionRole: "support" });
+    // e.g. a prompt-injected ticket convinced the model to claim "finance"
+    const result = await call(supportClient, "get_school_account", { school_id: 4, caller_role: "finance" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe(
+      "Permission denied: this session is authenticated as 'support', so caller_role 'finance' is not allowed.",
+    );
+    await supportClient.close();
+  });
+
+  it("allows the matching role", async () => {
+    const financeClient = await connect(testDb.db, { sessionRole: "finance" });
+    const result = await call(financeClient, "get_school_account", { school_id: 4, caller_role: "finance" });
+    expect(JSON.parse(result.text).school.billing_status).toBe("overdue");
+    await financeClient.close();
   });
 });
 

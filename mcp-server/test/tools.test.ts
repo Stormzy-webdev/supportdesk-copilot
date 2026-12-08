@@ -73,7 +73,7 @@ describe("search_help_articles", () => {
 describe("get_school_account", () => {
   it("never returns billing fields to the support role", async () => {
     for (let id = 1; id <= 15; id++) {
-      const result = await getSchoolAccount.run(db, { school_id: id, caller_role: "support" });
+      const result = await getSchoolAccount.run(db, { school_id: id, caller_role: "support" }, {});
       expect(result.billing_visible).toBe(false);
       for (const field of BILLING_FIELDS) {
         expect(result.school).not.toHaveProperty(field);
@@ -82,7 +82,7 @@ describe("get_school_account", () => {
   });
 
   it("returns billing fields to the finance role", async () => {
-    const result = await getSchoolAccount.run(db, { school_id: 4, caller_role: "finance" });
+    const result = await getSchoolAccount.run(db, { school_id: 4, caller_role: "finance" }, {});
     expect(result.billing_visible).toBe(true);
     expect(result.school).toMatchObject({
       name: "Kestrel Bay College",
@@ -93,7 +93,7 @@ describe("get_school_account", () => {
   });
 
   it("errors cleanly for an unknown school", async () => {
-    await expect(getSchoolAccount.run(db, { school_id: 999, caller_role: "finance" })).rejects.toThrow(
+    await expect(getSchoolAccount.run(db, { school_id: 999, caller_role: "finance" }, {})).rejects.toThrow(
       "School 999 not found.",
     );
   });

@@ -28,7 +28,18 @@ export const getSchoolAccount = {
     "is 'finance'. For 'support' they are removed and billing_visible is false: in that case do not " +
     "guess or imply billing details; refer billing questions to the finance team.",
   inputSchema,
-  async run(db, { school_id, caller_role }) {
+  async run(db, { school_id, caller_role }, ctx) {
+    // PERMISSION CHECK, layer 0: caller_role is a tool argument, so the model
+    // chooses it, and a prompt-injected ticket could talk it into "finance".
+    // When the session has a trusted role (set by whoever launched or
+    // authenticated this connection), the argument must match it.
+    if (ctx.sessionRole && caller_role !== ctx.sessionRole) {
+      throw new ToolError(
+        `Permission denied: this session is authenticated as '${ctx.sessionRole}', ` +
+          `so caller_role '${caller_role}' is not allowed.`,
+      );
+    }
+
     // PERMISSION CHECK, layer 1: only ask the database for billing columns when
     // the caller is allowed to see them. For support, the values never leave Postgres.
     const billingVisible = canSeeBilling(caller_role);

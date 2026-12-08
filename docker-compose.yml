@@ -31,7 +31,9 @@ services:
     environment:
       DATABASE_URL: postgres://supportdesk:supportdesk@db:5432/supportdesk
       PORT: "3000"
-      # Optional: set MCP_AUTH_TOKEN in your shell or .env to require a bearer token.
+      # Optional bearer-token auth (see .env.example), e.g.
+      #   MCP_ROLE_TOKENS=support:<random>,finance:<random>
+      MCP_ROLE_TOKENS: ${MCP_ROLE_TOKENS:-}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
     ports:
       - "3000:3000"

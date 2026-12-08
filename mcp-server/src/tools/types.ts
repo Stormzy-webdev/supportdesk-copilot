@@ -1,5 +1,14 @@
 import type { z } from "zod";
 import type { Db } from "../db.js";
+import type { Role } from "../permissions.js";
+
+/**
+ * Who is calling, as established OUTSIDE the model: by the process that launched
+ * the server (stdio) or by the bearer token (HTTP). Undefined = not bound to a role.
+ */
+export interface ToolContext {
+  sessionRole?: Role;
+}
 
 /**
  * Everything needed to expose one MCP tool.
@@ -13,5 +22,5 @@ export interface ToolDefinition<S extends z.ZodObject = z.ZodObject> {
   title: string;
   description: string;
   inputSchema: S;
-  run(db: Db, input: z.infer<S>): Promise<unknown>;
+  run(db: Db, input: z.infer<S>, ctx: ToolContext): Promise<unknown>;
 }

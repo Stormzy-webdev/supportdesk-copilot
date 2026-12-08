@@ -11,6 +11,7 @@ import { createHttpApp } from "../src/http.js";
 import { createTestDb, type TestDb } from "./testDb.js";
 
 const TOKEN = "test-token-123";
+const SUPPORT_TOKEN = "support-token-456";
 
 let testDb: TestDb;
 let httpServer: Server;
@@ -18,7 +19,12 @@ let baseUrl: string;
 
 beforeAll(async () => {
   testDb = await createTestDb();
-  const app = createHttpApp(testDb.db, { authToken: TOKEN });
+  const app = createHttpApp(testDb.db, {
+    tokens: new Map([
+      [TOKEN, null],
+      [SUPPORT_TOKEN, "support"],
+    ]),
+  });
   httpServer = await new Promise<Server>((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -63,6 +69,19 @@ describe("HTTP transport", () => {
       body: "{}",
     });
     expect(res.status).toBe(401);
+  });
+
+  it("a role-bound token cannot claim a different role", async () => {
+    const client = new Client({ name: "http-test", version: "0.0.0" });
+    await client.connect(clientTransport(SUPPORT_TOKEN));
+    const result = (await client.callTool({
+      name: "get_school_account",
+      arguments: { school_id: 4, caller_role: "finance" },
+    })) as { content: { text: string }[]; isError?: boolean };
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("Permission denied");
+    expect(result.content[0]!.text).not.toContain("overdue");
+    await client.close();
   });
 
   it("exposes an unauthenticated health check that pings the database", async () => {

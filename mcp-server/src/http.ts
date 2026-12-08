@@ -2,12 +2,17 @@ import { timingSafeEqual } from "node:crypto";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Express, NextFunction, Request, Response } from "express";
+import type { TokenRoles } from "./config.js";
 import type { Db } from "./db.js";
+import type { Role } from "./permissions.js";
 import { buildServer } from "./server.js";
 
 export interface HttpOptions {
-  /** If set, every /mcp request must send `Authorization: Bearer <authToken>`. */
-  authToken?: string;
+  /**
+   * Accepted bearer tokens and the role each one authenticates as.
+   * If empty or omitted, /mcp is open (fine on localhost, not in the cloud).
+   */
+  tokens?: TokenRoles;
   host?: string;
 }
 
@@ -18,15 +23,22 @@ function tokensMatch(given: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function requireBearer(token: string) {
+/**
+ * Check the bearer token. On success, store the role the token is bound to
+ * (if any) in res.locals.sessionRole, so the MCP server can enforce it.
+ */
+function requireBearer(tokens: TokenRoles) {
   return (req: Request, res: Response, next: NextFunction) => {
     const header = req.header("authorization") ?? "";
     const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-    if (!tokensMatch(given, token)) {
-      res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null });
-      return;
+    for (const [token, role] of tokens) {
+      if (tokensMatch(given, token)) {
+        res.locals.sessionRole = role ?? undefined;
+        next();
+        return;
+      }
     }
-    next();
+    res.status(401).json({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null });
   };
 }
 
@@ -51,12 +63,12 @@ export function createHttpApp(db: Db, options: HttpOptions = {}): Express {
     }
   });
 
-  if (options.authToken) {
-    app.use("/mcp", requireBearer(options.authToken));
+  if (options.tokens && options.tokens.size > 0) {
+    app.use("/mcp", requireBearer(options.tokens));
   }
 
   app.post("/mcp", async (req, res) => {
-    const server = buildServer(db);
+    const server = buildServer(db, { sessionRole: res.locals.sessionRole as Role | undefined });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();
