@@ -1,0 +1,39 @@
+[project]
+name = "supportdesk-copilot"
+version = "0.1.0"
+description = "AI copilot that drafts grounded support replies for a (fictional) school-software company."
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.18,<3",
+    "mcp>=2.3,<3",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9", "ruff>=0.17", "mypy>=2.4"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["agent", "agent.engines", "evals"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+# Line length is enforced by `ruff format`; long regexes and strings are left as-is.
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+disallow_untyped_defs = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+files = ["agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
