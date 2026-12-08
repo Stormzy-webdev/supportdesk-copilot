@@ -1,0 +1,17 @@
+# Render Blueprint: deploys the MCP server (HTTP mode) on Render's FREE plan.
+# The database lives on Neon's free plan (no card needed). See docs/DEPLOY.md.
+services:
+  - type: web
+    name: supportdesk-mcp
+    runtime: docker
+    plan: free
+    # Build context is the repo root so the image can include db/ (for seeding).
+    dockerfilePath: ./mcp-server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      # Set these in the Render dashboard when you create the Blueprint.
+      - key: DATABASE_URL # Neon pooled connection string (…?sslmode=require)
+        sync: false
+      - key: MCP_ROLE_TOKENS # support:<random>,finance:<random>
+        sync: false
