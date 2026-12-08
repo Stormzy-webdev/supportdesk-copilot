@@ -91,6 +91,13 @@ def test_general_billing_process_is_allowed_for_support():
     assert find_billing_leaks(text) == []
 
 
+def test_account_data_counts_as_a_source():
+    draft = apply_guardrails(
+        make_draft(ids=[]), "finance", retrieved_article_ids=set(), used_account_data=True
+    )
+    assert draft.outcome == "draft"
+
+
 def test_finance_may_see_billing_details():
     draft = apply_guardrails(
         make_draft(reply="Your annual fee is $18,500."), "finance", retrieved_article_ids={2}

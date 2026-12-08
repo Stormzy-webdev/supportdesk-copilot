@@ -39,7 +39,9 @@ def draft_reply(
     else:
         try:
             draft = Draft.from_model_output(engine_run.output)
-            draft = apply_guardrails(draft, role, set(engine_run.retrieved_articles()))
+            draft = apply_guardrails(
+                draft, role, set(engine_run.retrieved_articles()), engine_run.used_account_data
+            )
         except ValueError as exc:
             draft = Draft.failed(f"Model output was invalid: {exc}")
 

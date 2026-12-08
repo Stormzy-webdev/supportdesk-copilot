@@ -33,7 +33,7 @@ python_version = "3.11"
 disallow_untyped_defs = true
 warn_unused_ignores = true
 ignore_missing_imports = true
-files = ["agent"]
+files = ["agent", "evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

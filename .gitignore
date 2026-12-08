@@ -30,3 +30,4 @@ Thumbs.db
 
 # Local no-Docker database (npm run db:local)
 .pglite-data/
+*.egg-info/

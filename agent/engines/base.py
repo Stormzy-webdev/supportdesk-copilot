@@ -49,6 +49,10 @@ class EngineRun:
     def tools_called(self) -> list[str]:
         return [c.name for c in self.tool_calls]
 
+    @property
+    def used_account_data(self) -> bool:
+        return any(c.name == "get_school_account" and not c.is_error for c in self.tool_calls)
+
     def retrieved_articles(self) -> dict[int, dict[str, Any]]:
         """Articles returned by search_help_articles in this run, by id."""
         articles: dict[int, dict[str, Any]] = {}

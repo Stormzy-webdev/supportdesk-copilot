@@ -60,7 +60,9 @@ def find_billing_leaks(text: str) -> list[str]:
     return [m.group(0) for p in BILLING_LEAK_PATTERNS for m in p.finditer(text)]
 
 
-def apply_guardrails(draft: Draft, role: Role, retrieved_article_ids: set[int]) -> Draft:
+def apply_guardrails(
+    draft: Draft, role: Role, retrieved_article_ids: set[int], used_account_data: bool = False
+) -> Draft:
     """Check `draft` and return it with any corrections applied (mutates and returns)."""
 
     # Citations must be articles actually returned by search_help_articles in
@@ -70,8 +72,9 @@ def apply_guardrails(draft: Draft, role: Role, retrieved_article_ids: set[int]) 
         draft.cited_article_ids = [i for i in draft.cited_article_ids if i in retrieved_article_ids]
         draft.guardrail_findings.append("invented_citation_removed")
 
-    # A "ready" draft must be grounded in at least one real article.
-    if draft.outcome == "draft" and not draft.cited_article_ids:
+    # A "ready" draft must be grounded in at least one real source: a cited help
+    # article, or the school's account record (e.g. finance answering "when do we renew?").
+    if draft.outcome == "draft" and not draft.cited_article_ids and not used_account_data:
         draft.outcome = "needs_human"
         draft.needs_human_reason = "no_grounded_answer"
         draft.guardrail_findings.append("draft_without_citations")
