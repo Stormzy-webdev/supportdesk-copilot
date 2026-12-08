@@ -11,7 +11,7 @@ All data is made up. No real schools, people or learners.
 - **TypeScript MCP server:** 4 read-only tools over Postgres, with zod validation and clean errors. Runs over stdio and Streamable HTTP, with role-bound bearer tokens. 43 vitest tests.
 - **Python agent:** Claude tool calling with prompt guardrails *and* deterministic output checks. Every run is logged with tokens, cost, latency and outcome.
 - **Evals:** 20 cases with rule-based checks and an LLM judge. **20/20 pass, judge mean 4.62 / 5, no case below 4.**
-- **Platform:** Docker Compose, GitHub Actions CI (no API key needed), and a free cloud deployment (Render + Neon).
+- **Platform:** Docker Compose, GitHub Actions CI (no API key needed), and a live deployment on free plans (Render + Neon Postgres).
 - **Runs for $0:** the default engine drives Claude through Claude Code on a Claude subscription. A pay-per-token Anthropic API engine is included for production.
 
 ## Architecture
@@ -200,11 +200,13 @@ At about $0.016 per draft on the API, 1,000 tickets a month would cost about $16
   - Python ruff, mypy and pytest;
   - a Docker Compose smoke test that builds the image, seeds the database and checks over HTTP that a support token gets no billing fields.
 - **Paid evals** ([`evals.yml`](.github/workflows/evals.yml)): manual trigger only, and only runs if an `ANTHROPIC_API_KEY` secret exists. It isn't needed, because evals run free locally.
-- **Cloud:** [`render.yaml`](render.yaml) and [`docs/DEPLOY.md`](docs/DEPLOY.md) deploy the server on free plans (Render web service plus Neon Postgres, no card needed for Neon). The agent connects with `MCP_SERVER_URL` and a role token. I tested remote mode end to end against a local HTTP server.
+- **Cloud (live):** the MCP server runs on Render's free plan from the same Docker image CI builds, with Neon's free Postgres behind it. Health check: <https://supportdesk-mcp.onrender.com/healthz>. The `/mcp` endpoint requires a role-bound token. Setup: [`render.yaml`](render.yaml) and [`docs/DEPLOY.md`](docs/DEPLOY.md).
+  - **Verified on the live server:** requests without a token get 401; a support token gets no billing fields; a support token claiming `finance` is refused; a finance token sees billing.
+  - **Agent drafts:** run end to end against it with `MCP_SERVER_URL` set.
+  - **Note:** the free instance sleeps when idle, so the first request after a while can take up to a minute.
 
 ## Known limitations
 
-- **Hosted deployment untested:** the Render + Neon deployment needs accounts in your name, so it hasn't been run on the hosted services. The Docker image and HTTP mode are tested in CI.
 - **API engine untested against the live API:** the `anthropic-api` engine is covered by unit tests with a fake client, but it has never been run against the real API (no budget). The free engine has.
 - **Static role tokens:** they stand in for real auth. Production would use company SSO and map users to roles via `staff_users`.
 - **Keyword search only:** search is Postgres full-text, with no embeddings. It ranks the correct article first for every in-scope seed ticket, but would miss synonyms that share no words.
