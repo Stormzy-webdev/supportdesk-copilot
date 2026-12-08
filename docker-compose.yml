@@ -1,0 +1,48 @@
+# Local stack: Postgres + the MCP server in HTTP mode.
+#
+#   docker compose up -d --build
+#   docker compose exec mcp-server npm run seed     # create tables + fake data
+#
+# MCP endpoint: http://localhost:3000/mcp   Health: http://localhost:3000/healthz
+name: supportdesk-copilot
+
+services:
+  db:
+    # Pinned to 17: the postgres:18 image moved its data directory.
+    image: postgres:17
+    environment:
+      POSTGRES_USER: supportdesk
+      POSTGRES_PASSWORD: supportdesk # local dev only
+      POSTGRES_DB: supportdesk
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supportdesk -d supportdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: mcp-server/Dockerfile
+    environment:
+      DATABASE_URL: postgres://supportdesk:supportdesk@db:5432/supportdesk
+      PORT: "3000"
+      # Optional: set MCP_AUTH_TOKEN in your shell or .env to require a bearer token.
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:
