@@ -170,6 +170,18 @@ class AnthropicApiEngine:
         from anthropic import AsyncAnthropic
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
+        from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+        if self.settings.mcp_url:
+            # Remote (deployed) server: the bearer token decides the role server-side.
+            headers = {"Authorization": f"Bearer {self.settings.mcp_token(role)}"}
+            async with (
+                create_mcp_http_client(headers=headers) as http,
+                streamable_http_client(self.settings.mcp_url, http_client=http) as (read, write),
+                ClientSession(read, write) as session,
+            ):
+                await session.initialize()
+                return await run_loop(AsyncAnthropic(), session, self.settings.model, role, ticket_id)
 
         server = StdioServerParameters(
             command="node",

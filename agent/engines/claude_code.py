@@ -39,6 +39,17 @@ def subscription_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def mcp_config(settings: Settings, role: Role) -> dict[str, Any]:
+    if settings.mcp_url:
+        # Remote (deployed) server: the bearer token decides the role server-side.
+        return {
+            "mcpServers": {
+                SERVER_NAME: {
+                    "type": "http",
+                    "url": settings.mcp_url,
+                    "headers": {"Authorization": f"Bearer {settings.mcp_token(role)}"},
+                }
+            }
+        }
     return {
         "mcpServers": {
             SERVER_NAME: {
@@ -147,18 +158,23 @@ class ClaudeCodeEngine:
         self.settings = settings
 
     def run(self, ticket_id: int, role: Role) -> EngineRun:
-        if not self.settings.mcp_server_js.exists():
+        if not self.settings.mcp_url and not self.settings.mcp_server_js.exists():
             return EngineRun(
                 model=self.settings.model,
                 billed_via="subscription",
                 error=f"MCP server not built: {self.settings.mcp_server_js} missing. "
                 "Run `npm run build` in mcp-server/.",
             )
+        try:
+            config = mcp_config(self.settings, role)
+        except ValueError as exc:
+            return EngineRun(model=self.settings.model, billed_via="subscription", error=str(exc))
         # Run in an empty temp dir so Claude Code doesn't pick up this repo's
-        # (or any) project files and instructions.
+        # (or any) project files and instructions. The dir (and the MCP config,
+        # which may hold a bearer token) is deleted when the run ends.
         with tempfile.TemporaryDirectory(prefix="supportdesk-") as workdir:
             config_path = Path(workdir) / "mcp.json"
-            config_path.write_text(json.dumps(mcp_config(self.settings, role)), encoding="utf-8")
+            config_path.write_text(json.dumps(config), encoding="utf-8")
             try:
                 proc = subprocess.run(
                     build_command(self.settings, role, ticket_id, config_path),

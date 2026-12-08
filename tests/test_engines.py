@@ -55,6 +55,22 @@ def test_mcp_config_pins_session_role(tmp_path):
     assert env["MCP_SESSION_ROLE"] == "support"
 
 
+def test_remote_mode_uses_http_with_the_role_token(tmp_path):
+    s = settings(tmp_path, mcp_url="https://mcp.example/mcp", mcp_tokens={"support": "tok-s"})
+    server = mcp_config(s, "support")["mcpServers"]["supportdesk"]
+    assert server == {
+        "type": "http",
+        "url": "https://mcp.example/mcp",
+        "headers": {"Authorization": "Bearer tok-s"},
+    }
+
+
+def test_remote_mode_without_token_for_role_is_an_error(tmp_path):
+    s = settings(tmp_path, mcp_url="https://mcp.example/mcp", mcp_tokens={"support": "tok-s"})
+    run = ClaudeCodeEngine(s).run(1, "finance")
+    assert run.error == "MCP_SERVER_URL is set but MCP_TOKEN_FINANCE is not."
+
+
 def test_parse_recorded_stream():
     run = parse_stream(FIXTURE.read_text(encoding="utf-8").splitlines(), "claude-sonnet-5-5")
     assert run.error is None

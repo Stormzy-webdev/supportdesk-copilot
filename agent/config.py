@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -26,6 +26,17 @@ class Settings:
     run_log_path: Path
     claude_bin: str
     timeout_s: int
+    # Remote mode: connect to a deployed MCP server over HTTP instead of
+    # launching it locally. Each role has its own bearer token, and the server
+    # binds the session to that role (see mcp-server/src/http.ts).
+    mcp_url: str | None = None
+    mcp_tokens: dict[str, str] = field(default_factory=dict)
+
+    def mcp_token(self, role: str) -> str:
+        token = self.mcp_tokens.get(role)
+        if not token:
+            raise ValueError(f"MCP_SERVER_URL is set but MCP_TOKEN_{role.upper()} is not.")
+        return token
 
 
 def load_settings(engine: str | None = None) -> Settings:
@@ -43,4 +54,10 @@ def load_settings(engine: str | None = None) -> Settings:
         run_log_path=Path(os.environ.get("RUN_LOG_PATH", REPO_ROOT / "logs" / "runs.jsonl")),
         claude_bin=os.environ.get("CLAUDE_BIN", "claude"),
         timeout_s=int(os.environ.get("AGENT_TIMEOUT_S", "300")),
+        mcp_url=os.environ.get("MCP_SERVER_URL") or None,
+        mcp_tokens={
+            role: token
+            for role in ("support", "finance")
+            if (token := os.environ.get(f"MCP_TOKEN_{role.upper()}"))
+        },
     )
